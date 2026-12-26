@@ -81,33 +81,46 @@ def wholesale_price(gas_mw, curtailed_mw, rng):
 def generate_grid_data(
     start="2025-01-01", days=365, regions=None, seed=42
 ) -> pd.DataFrame:
-    """Generate a reproducible synthetic hourly grid dataset."""
+    """Generate a reproducible synthetic hourly grid dataset: one row per region per hour."""
+    # Shared by every region: one calendar, one random generator.
     rng = np.random.default_rng(seed)
     timestamps = pd.date_range(start, periods=days * 24, freq="h")
     hours = np.arange(timestamps.size, dtype=float)
-    name = "Sunbelt"
-    base, solar_cap, wind_cap, hydro_cap, nuclear_cap, t_mean, t_swing = REGIONS[name]
-    temp = temperature(hours, t_mean, t_swing, rng)
-    load = demand(hours, temp, base, rng, timestamps)
-    pv = solar(hours, solar_cap, rng)
-    wnd = wind(hours, wind_cap, rng)
-    nuclear = np.full(hours.size, nuclear_cap * 0.92)
-    hydro = hydro_cap * (0.6 + 0.3 * np.sin(2 * np.pi * (hours / 24 - 100) / 365.25))
-    pv_used, wnd_used, gas, curtailed = dispatch(load, pv, wnd, firm_mw=nuclear + hydro)
-    price = wholesale_price(gas, curtailed, rng)
+    regions = regions or list(REGIONS)
 
-    return pd.DataFrame(
-        {
-            "timestamp": timestamps,
-            "region": name,
-            "temperature_c": temp,
-            "demand_mw": load,
-            "solar_mw": pv_used,
-            "wind_mw": wnd_used,
-            "hydro_mw": hydro,
-            "nuclear_mw": nuclear,
-            "gas_mw": gas,
-            "curtailed_mw": curtailed,
-            "price_usd_mwh": price,
-        }
-    )
+    frames = []
+    for name in regions:
+        base, solar_cap, wind_cap, hydro_cap, nuclear_cap, t_mean, t_swing = REGIONS[
+            name
+        ]
+        temp = temperature(hours, t_mean, t_swing, rng)
+        load = demand(hours, temp, base, rng, timestamps)
+        pv = solar(hours, solar_cap, rng)
+        wnd = wind(hours, wind_cap, rng)
+        nuclear = np.full(hours.size, nuclear_cap * 0.92)
+        hydro = hydro_cap * (
+            0.6 + 0.3 * np.sin(2 * np.pi * (hours / 24 - 100) / 365.25)
+        )
+        pv_used, wnd_used, gas, curtailed = dispatch(
+            load, pv, wnd, firm_mw=nuclear + hydro
+        )
+        price = wholesale_price(gas, curtailed, rng)
+
+        frames.append(
+            pd.DataFrame(
+                {
+                    "timestamp": timestamps,
+                    "region": name,
+                    "temperature_c": temp,
+                    "demand_mw": load,
+                    "solar_mw": pv_used,
+                    "wind_mw": wnd_used,
+                    "hydro_mw": hydro,
+                    "nuclear_mw": nuclear,
+                    "gas_mw": gas,
+                    "curtailed_mw": curtailed,
+                    "price_usd_mwh": price,
+                }
+            )
+        )
+    return pd.concat(frames, ignore_index=True)
