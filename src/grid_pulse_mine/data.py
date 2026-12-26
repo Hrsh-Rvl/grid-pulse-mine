@@ -1,6 +1,18 @@
 import numpy as np
 import pandas as pd
 
+GENERATION_COLUMNS = ["solar_mw", "wind_mw", "hydro_mw", "nuclear_mw", "gas_mw"]
+
+REQUIRED_COLUMNS = [
+    "timestamp",
+    "region",
+    "temperature_c",
+    "demand_mw",
+    *GENERATION_COLUMNS,
+    "curtailed_mw",
+    "price_usd_mwh",
+]
+
 REGIONS = {
     #             base,  solar,  wind, hydro, nuclear, temp mean, temp swing
     "Sunbelt": (30_000, 34_000, 6_000, 1_000, 5_000, 21, 9),
@@ -124,3 +136,13 @@ def generate_grid_data(
             )
         )
     return pd.concat(frames, ignore_index=True)
+
+def validate_schema(df: pd.DataFrame) -> pd.DataFrame:
+    """Raise ValueError if `df` is missing required columns or contains negative generation."""
+    missing = [c for c in REQUIRED_COLUMNS if c not in df.columns]
+    if missing:
+        raise ValueError(f"missing columns: {missing}")
+    negative = [c for c in [*GENERATION_COLUMNS, "demand_mw"] if (df[c] < 0).any()]
+    if negative:
+        raise ValueError(f"negative values in: {negative}")
+    return df
